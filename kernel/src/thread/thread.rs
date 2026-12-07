@@ -15,6 +15,7 @@ use core::fmt::Display;
 use core::sync::atomic::AtomicUsize;
 use crate::consts::STACK_SIZE;
 use crate::device::cpu;
+use crate::paging::pages;
 use crate::syscall::user_api::usr_thread_exit;
 use crate::thread::scheduler::scheduler;
 
@@ -144,6 +145,7 @@ impl Thread {
             Thread {
                 id: next_id(),
                 is_kernel_thread: true,
+                pml4_table: pages::kernel_page_tables(),
                 kernel_stack: kernel_stack,
                 user_stack: user_stack,
                 stack_ptr,
@@ -211,7 +213,8 @@ impl Thread {
             thread_switch(
                 ptr::from_mut(&mut (*current).stack_ptr),
                 (*next).stack_ptr,
-                Self::get_top_of_stack(&(*next).kernel_stack) as usize
+                Self::get_top_of_stack(&(*next).kernel_stack) as usize,
+                (*next).pml4_table.as_phys_addr().raw() as usize
             );
         }
     }

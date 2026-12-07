@@ -140,7 +140,63 @@ impl PageTable {
     /// The `level` should start at 4 and is decreased with each recursion until the last page table level is reached.
     /// Missing page tables are allocated as needed.
     fn map(&mut self, virt_addr: u64, num_pages: usize, level: usize, kernel: bool, device: bool) -> usize {
-        todo!("PageTable::map() is not implemented yet!")
+        let flags = || {
+            if kernel {
+                PageFlags::kernel_flags()
+            } else {
+                PageFlags::user_flags()
+            }
+        };
+
+        // shifts the virt_addr to get the index into the page table
+        let shift = 12 + 9 * (level - 1);
+        let mut index = ((virt_addr >> shift) & 0x1ff) as usize;
+        let mut addr = virt_addr;
+        let mut mapped = 0;
+
+        while mapped < num_pages && index < PAGE_TABLE_ENTRIES {
+            let entry = &mut self.entries[index];
+
+            if level == 1 {
+                if !(kernel && addr == 0) {
+                    // If the parameter kernel is set to true, an identity mapping (1:1) should be created.
+                    let frame = if kernel {
+                        PhysAddr::new(addr)
+                    } else {
+                        unsafe { FRAME_ALLOCATOR.lock().alloc_block(1) }
+                            .expect("Failed to allocate page frame")
+                    };
+                    let mut page_flags = flags();
+
+                    // Disable caching for framebuffer
+                    // If the parameter device is set to true, the CACHE_DISABLE should be set as well, but only on lowest level page tables.
+                    if device {
+                        page_flags |= PageFlags::CACHE_DISABLE;
+                    }
+                    entry.set(frame, page_flags);
+                }
+
+                mapped += 1;
+                addr += PAGE_SIZE as u64;
+            } else {
+                // Allocate table
+                // If page tables on the higher levels do not exist yet, they should be created by allocating a new page frame
+                if !entry.flags().contains(PageFlags::PRESENT) {
+                    let table = PageTable::new().expect("Failed to allocate page table");
+                    entry.set(table.as_phys_addr(), flags());
+                }
+
+                let table = unsafe { entry.addr().as_mut_ptr::<PageTable>().as_mut().unwrap() };
+                let count = table.map(addr, num_pages - mapped, level - 1, kernel, device);
+
+                mapped += count;
+                addr += (count * PAGE_SIZE) as u64;
+            }
+
+            index += 1;
+        }
+
+        mapped
     }
 }
 
