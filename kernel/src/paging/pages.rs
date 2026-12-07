@@ -235,6 +235,16 @@ pub fn create_kernel_mapping() -> &'static mut PageTable {
     pml4
 }
 
+/// Map kernel mapping, framebuffer, user stack.
+pub fn create_user_mapping() -> (&'static mut PageTable, Vec<u64, NoOpAllocator>) {
+    let pml4 = create_kernel_mapping();
+    unsafe {
+        map_framebuffer(pml4);
+        let user_stack = map_user_stack(pml4);
+        (pml4, user_stack)
+    }
+}
+
 /// Create an identity (1:1) mapping for the framebuffer in the given virtual address space.
 pub unsafe fn map_framebuffer(pml4_table: &mut PageTable) {
     let framebuffer = framebuffer().lock();
@@ -248,8 +258,9 @@ pub unsafe fn map_framebuffer(pml4_table: &mut PageTable) {
 /// Physical page frames for the stack are automatically allocated.
 pub unsafe fn map_user_stack(pml4_table: &mut PageTable) -> Vec<u64, NoOpAllocator> {
     let stack_size = STACK_SIZE / size_of::<u64>();
+    let num_pages = STACK_SIZE.div_ceil(PAGE_SIZE);
 
-    todo!("pages::map_user_stack() is not fully implemented yet!");
+    pml4_table.map(USER_STACK_VIRT_START as u64, num_pages, 4, false, false);
 
     unsafe {
         Vec::<u64, NoOpAllocator>::from_raw_parts_in(

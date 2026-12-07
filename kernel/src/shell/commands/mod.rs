@@ -13,6 +13,7 @@ mod keyboard;
 mod kill;
 mod ls;
 mod meminfo;
+mod paging;
 mod ts;
 mod reboot;
 mod shutdown;
@@ -35,6 +36,7 @@ pub fn register_all() {
     ls::register();
     echo::register();
     frames::register();
+    paging::register();
     text::register();
     keyboard::register();
     heap::register();

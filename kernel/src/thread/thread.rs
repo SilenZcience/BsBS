@@ -6,6 +6,7 @@
  * License: GPLv3
  */
 
+use alloc::alloc::Allocator;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use alloc::vec;
@@ -13,9 +14,10 @@ use core::{fmt, ptr};
 use core::arch::naked_asm;
 use core::fmt::Display;
 use core::sync::atomic::AtomicUsize;
+use crate::allocator::noop::NoOpAllocator;
 use crate::consts::STACK_SIZE;
 use crate::device::cpu;
-use crate::paging::pages;
+use crate::paging::pages::{self, PageTable, write_cr3};
 use crate::syscall::user_api::usr_thread_exit;
 use crate::thread::scheduler::scheduler;
 
@@ -81,6 +83,7 @@ unsafe extern "C" fn thread_switch(current_stack_ptr: *mut usize, next_stack: us
         "pushfq",                // rflags
         "mov [rdi], rsp",        // save current stack pointer
         "mov rdi, rdx",          // As it is the third parameter, it is passed to thread_switch() in the rdx register (as specified by the System V ABI)
+        "mov cr3, rcx",          // load address space of the next thread
         "call tss_set_rsp0",     // When calling tss_set_rsp0(), the address should be passed in the rdi register
         "mov rsp, rsi",          // switch to next stack
         "call unlock_scheduler", // unlock scheduler, prevent deadlock
@@ -135,7 +138,6 @@ impl Thread {
     pub fn new_kernel_thread(entry: fn()) -> Box<Thread> {
         // Allocate memory for the stack and initialize it to zero
         let kernel_stack = vec![0u64; STACK_SIZE / 8];
-        let user_stack   = vec![0u64; STACK_SIZE / 8];
 
         // Set the stack pointer to the top of the stack
         let stack_ptr = ptr::from_ref(&kernel_stack[kernel_stack.capacity() - 1]) as usize;
@@ -147,7 +149,7 @@ impl Thread {
                 is_kernel_thread: true,
                 pml4_table: pages::kernel_page_tables(),
                 kernel_stack: kernel_stack,
-                user_stack: user_stack,
+                user_stack: None,
                 stack_ptr,
                 entry,
                 kill_handler: None }
@@ -162,6 +164,11 @@ impl Thread {
     pub fn new_user_thread(entry: fn()) -> Box<Thread> {
         let mut thread = Self::new_kernel_thread(entry);
         thread.is_kernel_thread = false;
+
+        let (pml4_table, user_stack) = pages::create_user_mapping();
+        thread.pml4_table = pml4_table;
+        thread.user_stack = Some(user_stack);
+
         thread
     }
 
@@ -181,7 +188,7 @@ impl Thread {
         let frame = (top_of_kernel_stack - 1024) as *mut u64;
 
         // RSP % 16 == 8 alignement
-        let top_of_user_stack = Self::get_top_of_stack(&self.user_stack) as usize;
+        let top_of_user_stack = Self::get_top_of_stack(self.user_stack.as_ref().unwrap()) as usize;
         let user_stack_ptr = (top_of_user_stack & !0xf) - 8;
 
         unsafe {
@@ -202,6 +209,7 @@ impl Thread {
     /// The scheduler does further thread switching via `switch()`.
     pub fn start(&mut self) {
         unsafe {
+            write_cr3(self.pml4_table);
             thread_start(self.stack_ptr);
         }
     }
