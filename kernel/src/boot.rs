@@ -9,6 +9,7 @@
 #![feature(abi_x86_interrupt)]
 #![feature(unsafe_cell_access)]
 #![feature(c_size_t)]
+#![feature(allocator_api)]
 
 // Silence compiler warnings.
 // This is done to avoid overwhelming compiler output when building the OS at the beginning.
@@ -48,7 +49,7 @@ extern crate alloc;
 
 use crate::consts::{kernel_end, HEAP_SIZE, PAGE_SIZE};
 use crate::paging::frames::{FRAME_ALLOCATOR, PhysAddr};
-use crate::paging::pages::setup_initial_paging;
+use crate::paging::pages;
 use crate::thread::scheduler::scheduler;
 use crate::thread::thread::Thread;
 
@@ -124,11 +125,15 @@ pub extern "C" fn main(multiboot_magic: u32, multiboot: &multiboot::BootInfo) ->
     info!("Initializing fast system calls");
     syscall::dispatcher::init_fast_syscalls();
 
-    // This is only a temporary solution, as we will implement our own page tables in a later assignment.
-    setup_initial_paging();
-
     init_physical_memory_allocator(&memory_map);
+    adjust_max_physical_address(&memory_map);
     sysinfo::set_memory_map(memory_map);
+
+    let pml4 = pages::kernel_page_tables();
+    unsafe {
+        pages::map_framebuffer(pml4);
+        pages::write_cr3(pml4);
+    }
 
     info!("Initializing heap allocator");
     let heap_start = unsafe {
@@ -162,6 +167,9 @@ pub extern "C" fn main(multiboot_magic: u32, multiboot: &multiboot::BootInfo) ->
 
     info!("Initializing PIC");
     device::pic::PIC.lock().init();
+
+    info!("Initializing pagefault handler");
+    pages::plugin();
 
     info!("Initializing keyboard");
     device::keyboard::plugin();

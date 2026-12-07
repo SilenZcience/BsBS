@@ -7,6 +7,7 @@
  *         Fabian Ruhland, Heinrich Heine University Duesseldorf, 2026-05-27
  * License: GPLv3
  */
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use bitflags::bitflags;
 use core::arch::asm;
@@ -15,7 +16,10 @@ use crate::allocator::noop::NoOpAllocator;
 use crate::consts::{PAGE_SIZE, STACK_SIZE, USER_STACK_VIRT_START};
 use crate::device::terminal::framebuffer;
 use crate::library::once::Once;
+use crate::interrupt::isr::ISR;
+use crate::interrupt::dispatcher::{IntVectors, InterruptVector};
 use crate::paging::frames::{PhysAddr, FRAME_ALLOCATOR};
+
 
 /// Global reference to kernel page tables.
 /// These are initialized once during boot and remain valid as long as the operating system runs.
@@ -170,7 +174,7 @@ pub fn create_kernel_mapping() -> &'static mut PageTable {
     let num_pages = (max_phys_addr.raw() as usize + PAGE_SIZE - 1) / PAGE_SIZE;
 
     let pml4 = PageTable::new().expect("Failed to allocate frame for PML4!");
-    pml4.map(0, num_pages, 4, true);
+    pml4.map(0, num_pages, 4, true, false);
 
     pml4
 }
@@ -180,7 +184,7 @@ pub unsafe fn map_framebuffer(pml4_table: &mut PageTable) {
     let framebuffer = framebuffer().lock();
     let num_pages = (framebuffer.size_in_bytes() + PAGE_SIZE - 1) / PAGE_SIZE;
 
-    pml4_table.map(framebuffer.address(), num_pages, 4, true);
+    pml4_table.map(framebuffer.address(), num_pages, 4, true, true);
 }
 
 /// Create a mapping for the user stack in the given virtual address space.
@@ -199,4 +203,26 @@ pub unsafe fn map_user_stack(pml4_table: &mut PageTable) -> Vec<u64, NoOpAllocat
             NoOpAllocator::new()
         )
     }
+}
+
+
+
+struct PageFaultISR;
+
+impl ISR for PageFaultISR {
+    /// PageFault interrupt handler.
+    fn trigger(&self) {
+        let cr2: u64;
+
+        unsafe {
+            asm!("mov {}, cr2", out(reg) cr2);
+        }
+
+        panic!("Page fault at address: {:#x}", cr2);
+    }
+}
+
+/// Register the pagefault interrupt handler with the interrupt dispatcher.
+pub fn plugin() {
+    IntVectors::register(InterruptVector::PageFault, Box::new(PageFaultISR));
 }

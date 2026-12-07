@@ -310,6 +310,7 @@ impl PfListAllocator {
             current = node.next.as_ref();
         }
 
+        self.extend_max_phys_addr(PhysAddr::new(end));
         unsafe {
             self.add_free_block(addr, size);
         }
