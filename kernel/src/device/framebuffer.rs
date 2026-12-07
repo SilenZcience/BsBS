@@ -84,6 +84,16 @@ impl Framebuffer {
         self.height
     }
 
+    /// Get the memory address of the framebuffer.
+    pub fn address(&self) -> u64 {
+        self.address
+    }
+
+    /// Get the size of the framebuffer in bytes.
+    pub fn size_in_bytes(&self) -> usize {
+        self.pitch * self.height
+    }
+
     /// Clear the framebuffer by filling it with black pixels.
     pub fn clear(&mut self) {
         let buffer = self.address as *mut u8;

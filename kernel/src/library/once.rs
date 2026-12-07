@@ -42,6 +42,14 @@ impl<T> Once<T> {
         }
     }
 
+    pub unsafe fn get_mut(&self) -> Option<&mut T> {
+        // Check if the value has been initialized
+        match self.initialized.load(Ordering::Acquire) {
+            true => unsafe { Some(self.value.as_mut_unchecked().assume_init_mut()) },
+            false => None // Value is not initialized yet
+        }
+    }
+
     pub fn init<F>(&self, init: F) -> &T where F: FnOnce() -> T {
         // Set the initialized flag to true atomically using `swap()`.
         // This returns the previous value, so we can check if it was already initialized.

@@ -60,7 +60,7 @@ unsafe extern "C" fn thread_start(stack_ptr: usize) {
 /// `next_stack` is the value of `stack_ptr` of the next thread (the new rsp value).
 /// `next_stack_end` points to the top of the next thread's stack (used to set the rsp0 entry of the TSS)
 #[unsafe(naked)]
-unsafe extern "C" fn thread_switch(current_stack_ptr: *mut usize, next_stack: usize, next_stack_end: usize) {
+unsafe extern "C" fn thread_switch(current_stack_ptr: *mut usize, next_stack: usize, next_stack_end: usize, next_pml4: usize) {
     naked_asm!(
         "push r8",
         "push r9",
@@ -121,8 +121,9 @@ unsafe extern "C" fn thread_user_start(stack_ptr: usize) {
 pub struct Thread {
     id: usize,
     is_kernel_thread: bool,
+    pml4_table: &'static PageTable,
     kernel_stack: Vec<u64>, // Memory for the kernel stack
-    user_stack: Vec<u64>, // Memory for the user stack
+    user_stack: Option<Vec<u64, NoOpAllocator>>, // Memory for the user stack
     stack_ptr: usize, // Pointer on the stack to the saved context
     entry: fn(),
     kill_handler: Option<fn()>,
@@ -290,7 +291,7 @@ impl Thread {
     }
 
     /// Get a pointer to the top of the given stack.
-    fn get_top_of_stack(stack: &Vec<u64>) -> *const u64 {
+    fn get_top_of_stack<A: Allocator>(stack: &Vec<u64, A>) -> *const u64 {
         unsafe {
             ptr::from_ref(&stack[stack.len() - 1]).offset(1)
         }
