@@ -13,7 +13,7 @@ use crate::device::cpu;
 use crate::interrupt::idt;
 use crate::interrupt::idt::InterruptStackFrame;
 use crate::interrupt::isr::ISR;
-use crate::library::spinlock::Spinlock;
+use usrlib::spinlock::Spinlock;
 
 #[derive(Debug, Copy, Clone)]
 /// Enumeration of all standardized interrupt vectors.

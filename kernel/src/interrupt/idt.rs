@@ -16,7 +16,7 @@
 use core::arch::asm;
 use core::ptr;
 use crate::interrupt::dispatcher::dispatch_interrupt;
-use crate::library::once::Once;
+use usrlib::once::Once;
 
 /// Static instance of the Interrupt Descriptor Table (IDT).
 /// Wrapped inside a Once, because Idt::new() is not const.

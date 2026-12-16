@@ -11,7 +11,7 @@
 
 use crate::device::cpu::IoPort;
 use crate::device::pit;
-use crate::library::spinlock::Spinlock;
+use usrlib::spinlock::Spinlock;
 
 pub static SPEAKER: Spinlock<Speaker> = Spinlock::new(Speaker::new());
 

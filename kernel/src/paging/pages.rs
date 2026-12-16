@@ -15,10 +15,10 @@ use core::{fmt, ptr};
 use crate::allocator::noop::NoOpAllocator;
 use crate::consts::{PAGE_SIZE, STACK_SIZE, USER_STACK_VIRT_START};
 use crate::device::terminal::framebuffer;
-use crate::library::once::Once;
 use crate::interrupt::isr::ISR;
 use crate::interrupt::dispatcher::{IntVectors, InterruptVector};
 use crate::paging::frames::{PhysAddr, FRAME_ALLOCATOR};
+use usrlib::once::Once;
 
 
 /// Global reference to kernel page tables.

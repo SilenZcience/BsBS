@@ -1,7 +1,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
-use crate::library::once::Once;
-use crate::library::spinlock::Spinlock;
+use usrlib::once::Once;
+use usrlib::spinlock::Spinlock;
 
 pub type CommandFn = fn(&[String]);
 

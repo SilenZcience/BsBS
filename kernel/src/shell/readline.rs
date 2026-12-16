@@ -1,12 +1,12 @@
 use alloc::string::String;
 use alloc::vec::Vec;
-use crate::device::key::{KeyModifiers, Scancode};
 use crate::device::keyboard::keyboard_buffer;
 use crate::device::terminal::{terminal, DEFAULT_BG_COLOR, INPUT_COLOR};
-use crate::library::once::Once;
-use crate::library::spinlock::Spinlock;
 use crate::thread::scheduler::scheduler;
 use crate::shell::shell::print_prompt;
+use usrlib::once::Once;
+use usrlib::spinlock::Spinlock;
+use usrlib::key::{KeyModifiers, Scancode};
 
 const MAX_HISTORY: usize = 64;
 

@@ -35,7 +35,7 @@ pub fn keyboard_demo() {
         );
         // Exit on ESC key press
         if let Some(sc) = event.scancode() {
-            if sc == crate::device::key::Scancode::Escape && event.pressed() {
+            if sc == usrlib::key::Scancode::Escape && event.pressed() {
                 break;
             }
         }

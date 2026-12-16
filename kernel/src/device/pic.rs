@@ -13,7 +13,7 @@
 
 use crate::device::cpu;
 use crate::device::cpu::IoPort;
-use crate::library::spinlock::Spinlock;
+use usrlib::spinlock::Spinlock;
 
 /// Global PIC instance, used for interrupt handling in the whole kernel.
 pub static PIC: Spinlock<Pic> = Spinlock::new(Pic::new());

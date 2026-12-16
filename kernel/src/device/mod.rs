@@ -3,7 +3,7 @@ pub mod serial;
 pub mod framebuffer;
 #[macro_use]
 pub mod terminal;
-pub mod key;
+pub mod key_queue;
 pub mod keyboard;
 pub mod speaker;
 pub mod pic;

@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use core::ffi::{c_char, c_int, c_size_t, c_void, CStr};
 use core::fmt::Write;
 use log::{error, info};
-use crate::library::spinlock::Spinlock;
+use usrlib::spinlock::Spinlock;
 
 /// Debug info struct matching the C struct `gb_cart_debug_info`.
 #[repr(C)]
@@ -222,7 +222,7 @@ unsafe extern "C" fn gb_error(_gb: *mut c_void, error: c_int, addr: u16) {
 
 /// Play the given ROM file using the Peanut-GB emulator.
 pub fn play(rom_path: &str) {
-    use crate::device::key::Scancode;
+    use usrlib::key::Scancode;
     use crate::device::pit;
     use crate::device::keyboard::keyboard_buffer;
     use crate::device::serial::COM3;

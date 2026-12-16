@@ -1,6 +1,6 @@
 use alloc::string::String;
 use uefi::mem::memory_map::{MemoryMap, MemoryMapOwned, MemoryType};
-use crate::library::once::Once;
+use usrlib::once::Once;
 
 static BOOTLOADER_NAME: Once<String> = Once::new();
 

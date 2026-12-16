@@ -9,7 +9,7 @@ use alloc::format;
 use alloc::string::String;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::syscall::user_api::{
+use usrlib::user_api::{
     _fast_usr_get_key_event, _fast_usr_get_system_time, _fast_usr_hello_world, _fast_usr_print,
     _fast_usr_thread_get_id, _fast_usr_thread_wait,
 };

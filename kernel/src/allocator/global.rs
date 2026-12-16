@@ -19,7 +19,7 @@
 use alloc::alloc::Layout;
 // use crate::allocator::bump::BumpAllocator; // NOTE: old bump allocator
 use crate::allocator::list::{LinkedListAllocator, HeapStats};
-use crate::library::spinlock::{Spinlock, SpinlockGuard};
+use usrlib::spinlock::{Spinlock, SpinlockGuard};
 
 #[global_allocator]
 /// Global heap allocator instance, used by the Rust compiler for dynamic memory allocation.

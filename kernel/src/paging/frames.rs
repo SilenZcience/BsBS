@@ -12,7 +12,7 @@ use core::fmt;
 use core::ops::{Add, Sub};
 use crate::allocator::global::align_up;
 use crate::consts::PAGE_SIZE;
-use crate::library::spinlock::Spinlock as Mutex;
+use usrlib::spinlock::Spinlock as Mutex;
 
 pub static FRAME_ALLOCATOR: Mutex<PfListAllocator> = Mutex::new(PfListAllocator::new());
 

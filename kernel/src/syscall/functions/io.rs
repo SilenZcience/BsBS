@@ -1,4 +1,5 @@
-use crate::device::{key::KeyEvent, keyboard::keyboard_buffer, terminal::{self, terminal}};
+use crate::device::{keyboard::keyboard_buffer, terminal::{self, terminal}};
+use usrlib::key::KeyEvent;
 
 
 pub extern "C" fn sys_print(message_ptr: *const u8, message_len: usize) {

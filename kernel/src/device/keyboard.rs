@@ -9,12 +9,13 @@
 use bitflags::bitflags;
 use alloc::boxed::Box;
 use crate::device::cpu::IoPort;
-use crate::device::key::{KeyEvent, KeyModifiers, KeyEventQueue};
+use crate::device::key_queue::KeyEventQueue;
 use crate::device::pic::{PIC, Irq};
-use crate::library::spinlock::Spinlock;
-use crate::library::once::Once;
 use crate::interrupt::dispatcher::{IntVectors, InterruptVector};
 use crate::interrupt::isr::ISR;
+use usrlib::key::{KeyEvent, KeyModifiers};
+use usrlib::spinlock::Spinlock;
+use usrlib::once::Once;
 
 /// The global keyboard instance protected by a spinlock.
 /// This instance can be used to poll key events from the keyboard. Process the key event

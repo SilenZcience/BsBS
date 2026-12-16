@@ -13,11 +13,11 @@ use core::fmt::Display;
 use core::{fmt, ptr};
 use log::debug;
 // use crate::allocator;
-use crate::library::once::Once;
 use crate::library::queue::LinkedQueue;
-use crate::library::spinlock::Spinlock;
 use crate::thread::idle_thread::idle_thread;
 use crate::thread::thread::Thread;
+use usrlib::once::Once;
+use usrlib::spinlock::Spinlock;
 
 /// Global scheduler instance
 static SCHEDULER: Once<Scheduler> = Once::new();

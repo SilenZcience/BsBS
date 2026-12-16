@@ -18,8 +18,8 @@ use crate::allocator::noop::NoOpAllocator;
 use crate::consts::STACK_SIZE;
 use crate::device::cpu;
 use crate::paging::pages::{self, PageTable, write_cr3};
-use crate::syscall::user_api::usr_thread_exit;
 use crate::thread::scheduler::scheduler;
+use usrlib::user_api::usr_thread_exit;
 
 static THREAD_ID_COUNTER: AtomicUsize = AtomicUsize::new(0);
 

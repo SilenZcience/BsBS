@@ -11,10 +11,10 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::mem::size_of;
 use log::info;
-use crate::device::key::Scancode;
 use crate::device::speaker;
 use crate::thread::scheduler::scheduler;
 use crate::thread::thread::Thread;
+use usrlib::key::Scancode;
 
 /// A simple heap demo, allocating and freeing memory on the heap.
 pub fn heap_demo() {

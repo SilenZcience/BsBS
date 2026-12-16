@@ -1,8 +1,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use crate::alloc::string::ToString;
-use crate::library::once::Once;
-use crate::library::spinlock::Spinlock;
+use usrlib::once::Once;
+use usrlib::spinlock::Spinlock;
 use log::info;
 
 const ALIASES_FILE: &str = ".aliases.txt";

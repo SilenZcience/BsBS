@@ -14,8 +14,8 @@ use crate::device::pic::{Irq, PIC};
 use crate::device::terminal;
 use crate::interrupt::dispatcher::{unlock_int_vectors, IntVectors, InterruptVector};
 use crate::interrupt::isr::ISR;
-use crate::library::once::Once;
 use crate::thread::scheduler::scheduler;
+use usrlib::once::Once;
 
 /// Get the current system time in milliseconds.
 pub fn system_time() -> usize {

@@ -15,7 +15,7 @@ use crate::syscall::functions::hello::sys_hello_world;
 use crate::syscall::functions::io::{sys_print, sys_get_key_event};
 use crate::syscall::functions::system::sys_get_system_time;
 use crate::syscall::functions::thread::{sys_thread_exit, sys_thread_get_id, sys_thread_wait, sys_thread_yield};
-use crate::syscall::user_api::SyscallFunction;
+use usrlib::user_api::SyscallFunction;
 
 /// Global syscall function table.
 static SYSCALL_TABLE: SyscallFunctionTable = SyscallFunctionTable::new();

@@ -10,8 +10,8 @@ use core::fmt;
 use core::fmt::Write;
 use crate::device::framebuffer;
 use crate::device::framebuffer::Framebuffer;
-use crate::library::once::Once;
-use crate::library::spinlock::Spinlock;
+use usrlib::once::Once;
+use usrlib::spinlock::Spinlock;
 
 /// Global terminal instance protected by a spinlock.
 /// This instance is initialized once during kernel startup.

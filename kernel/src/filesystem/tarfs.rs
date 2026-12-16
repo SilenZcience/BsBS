@@ -11,8 +11,8 @@ use alloc::vec::Vec;
 use core::cmp::min;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use tar_no_std::{ArchiveEntry, TarArchiveRef};
-use crate::library::once::Once;
-use crate::library::spinlock::Spinlock;
+use usrlib::once::Once;
+use usrlib::spinlock::Spinlock;
 
 /// Global TarFs filesystem instance.
 /// This instance is initialized once during kernel startup with a tar archive reference.

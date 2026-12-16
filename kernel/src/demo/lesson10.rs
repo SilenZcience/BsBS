@@ -7,8 +7,8 @@
 
 use alloc::vec::Vec;
 use crate::consts::PAGE_SIZE;
-use crate::device::key::Scancode;
 use crate::paging::frames::{PhysAddr, FRAME_ALLOCATOR};
+use usrlib::key::Scancode;
 
 #[derive(Clone, Copy)]
 struct FrameBlock {

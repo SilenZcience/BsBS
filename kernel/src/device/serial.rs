@@ -7,8 +7,8 @@
 
 use core::fmt;
 use bitflags::bitflags;
-use crate::library::spinlock::Spinlock;
 use crate::device::cpu::IoPort;
+use usrlib::spinlock::Spinlock;
 
 /// Standard COM port for kernel output via the logger
 pub static COM1: Spinlock<ComPort> = Spinlock::new(ComPort::new(ComBaseAddress::Com1));
