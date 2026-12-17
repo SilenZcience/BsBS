@@ -1,6 +1,7 @@
 use core::ptr;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::device::pit;
 use crate::device::terminal::terminal;
 use crate::thread::scheduler::scheduler;
 use crate::thread::thread::Thread;
@@ -48,13 +49,24 @@ fn thread_entry() {
         counter += 1;
 
         if counter > max_counter {
-            if let Some(mut terminal) = terminal().try_lock() {
-                terminal.set_pos(48, 8 + row * 2);
-                print_terminal!(&mut terminal, "<Exited>");
-            }
+            let mut terminal = terminal().lock();
+            terminal.set_pos(8, 8 + row * 2);
+            print_terminal!(
+                &mut terminal,
+                "Thread [{}]: {} (counter at {:p}) <EXITED>",
+                tid,
+                max_counter,
+                ptr::from_ref(&counter)
+            );
 
             THREADS_RUNNING.fetch_sub(1, Ordering::SeqCst);
             return;
+        }
+
+        // be more cooperative
+        let start = pit::system_time();
+        while pit::system_time() - start < 15 {
+            core::hint::spin_loop();
         }
     }
 }
