@@ -9,7 +9,7 @@
 use core::cell::UnsafeCell;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, Ordering};
-use crate::user_api::_fast_usr_thread_yield;
+use crate::user_api::usr_thread_yield;
 
 /// A simple spinlock implementation that spins in a loop until it acquires the lock.
 /// It uses an atomic boolean to represent the lock state.
@@ -51,7 +51,7 @@ impl<T> Spinlock<T> {
                 return guard;
             }
 
-            _fast_usr_thread_yield();
+            usr_thread_yield();
         }
     }
 
