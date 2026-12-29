@@ -2,12 +2,12 @@ use alloc::string::String;
 use crate::shell::registry;
 
 pub fn register() {
-    registry::register("kill", "Kill a thread by ID (usage: kill <tid>)", run);
+    registry::register("tkill", "Kill a thread by ID (usage: tkill <tid>)", run);
 }
 
 fn run(args: &[String]) {
     let Some(arg) = args.first() else {
-        println!("Usage: kill <tid>");
+        println!("Usage: tkill <tid>");
         return;
     };
 

@@ -8,6 +8,7 @@
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::ptr;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use log::info;
@@ -100,6 +101,11 @@ pub fn remove_process(process_id: usize) -> Option<Process> {
 /// Get the name of a process by its ID.
 pub fn get_app_name(process_id: usize) -> Option<String> {
     PROCESSES.lock().get(&process_id).map(|process| process.name().into())
+}
+
+/// Get a list of (PID, name) pairs for all currently running processes, sorted by PID.
+pub fn get_processes() -> Vec<(usize, String)> {
+    PROCESSES.lock().iter().map(|(pid, process)| (*pid, process.name().into())).collect()
 }
 
 /// Get a reference to the address space of a process by its ID.

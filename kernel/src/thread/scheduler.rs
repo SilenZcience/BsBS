@@ -288,6 +288,34 @@ impl Scheduler {
             None => false
         }
     }
+
+    /// Kill the process with the given PID and all its threads. Returns false if the
+    /// process does not exist or is the kernel process (which cannot be killed).
+    pub fn kill_process(&self, pid: usize) -> bool {
+        if pid == process::kernel_process_id() {
+            return false;
+        }
+
+        let removed_threads: Vec<Box<Thread>> = {
+            let mut state = self.state.lock();
+            let mut threads = Vec::new();
+
+            while let Some(thread) = state.ready_queue.remove(|thread| thread.process_id() == pid) {
+                threads.push(thread);
+            }
+
+            threads
+        };
+
+        let found_threads = !removed_threads.is_empty();
+        for mut thread in removed_threads {
+            thread.run_kill_handler();
+        }
+
+        let removed_process = process::remove_process(pid).is_some();
+
+        found_threads || removed_process
+    }
 }
 
 impl Display for Scheduler {
