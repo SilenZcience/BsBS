@@ -17,6 +17,7 @@ mod paging;
 mod ts;
 mod reboot;
 mod shutdown;
+mod spawn;
 mod speaker;
 mod syscall;
 mod text;
@@ -50,4 +51,5 @@ pub fn register_all() {
     gameboy::register();
     reboot::register();
     shutdown::register();
+    spawn::register();
 }
