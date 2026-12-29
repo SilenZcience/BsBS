@@ -41,6 +41,7 @@ mod demo;
 mod allocator;
 mod shell;
 mod filesystem;
+mod process;
 mod sysinfo;
 mod paging;
 mod syscall;
@@ -183,10 +184,13 @@ pub extern "C" fn main(multiboot_magic: u32, multiboot: &multiboot::BootInfo) ->
     info!("Boot sequence finished");
 
     // run the shell as a thread
-    let shell_thread = Thread::new_kernel_thread(shell_main);
-    scheduler().ready(shell_thread);
+    // let shell_thread = Thread::new_kernel_thread(shell_main);
+    // scheduler().ready(shell_thread);
 
-    scheduler().schedule();
+    // scheduler().schedule();
+    let scheduler = scheduler();
+    scheduler.spawn_process("/apps/hello");
+    scheduler.schedule();
 
     // Endless loop, as we cannot return from main().
     loop {}

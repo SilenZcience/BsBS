@@ -13,7 +13,7 @@ use bitflags::bitflags;
 use core::arch::asm;
 use core::{fmt, ptr};
 use crate::allocator::noop::NoOpAllocator;
-use crate::consts::{PAGE_SIZE, STACK_SIZE, USER_STACK_VIRT_START};
+use crate::consts::{PAGE_SIZE, STACK_SIZE, USER_CODE_VIRT_START, USER_STACK_VIRT_START};
 use crate::device::terminal::framebuffer;
 use crate::interrupt::isr::ISR;
 use crate::interrupt::dispatcher::{IntVectors, InterruptVector};
@@ -100,6 +100,18 @@ impl PageTableEntry {
     pub fn flags(&self) -> PageFlags {
         PageFlags::from_bits_truncate(self.0)
     }
+
+    /// Map existing frames in a level 1 page table.
+    /// This function is used by `map()` and must not be called on higher level page tables.
+    fn map_user_existing_frames(&mut self, pt_start_index: usize, pages_to_alloc: usize, start_frame_addr: PhysAddr) {
+        // `self` refers to the first entry of the level 1 page table.
+        let table = unsafe { &mut *(self as *mut PageTableEntry as *mut PageTable) };
+
+        for i in 0..pages_to_alloc {
+            let frame_addr = start_frame_addr + i * PAGE_SIZE;
+            table.entries[pt_start_index + i].set(frame_addr, PageFlags::user_flags());
+        }
+    }
 }
 
 impl fmt::Debug for PageTableEntry {
@@ -136,10 +148,12 @@ impl PageTable {
     /// Recursive function to map memory inside a virtual address space.
     /// If kernel is `true`, an identity mapping of `virt_addr` is created.
     /// This is used to map the kernel (and physical memory) into an address space.
-    /// If kernel is `false`, new page frames are allocated and mapped to `virt_addr`.
+    /// If kernel is `false`, new page frames are allocated and mapped to `virt_addr`,
+    /// unless `phys_start` is `Some`, in which case the existing physical frames starting
+    /// at that address are mapped to `virt_addr` instead.
     /// The `level` should start at 4 and is decreased with each recursion until the last page table level is reached.
     /// Missing page tables are allocated as needed.
-    fn map(&mut self, virt_addr: u64, num_pages: usize, level: usize, kernel: bool, device: bool) -> usize {
+    fn map(&mut self, virt_addr: u64, num_pages: usize, level: usize, kernel: bool, device: bool, phys_start: Option<PhysAddr>) -> usize {
         let flags = || {
             if kernel {
                 PageFlags::kernel_flags()
@@ -155,6 +169,16 @@ impl PageTable {
         let mut mapped = 0;
 
         while mapped < num_pages && index < PAGE_TABLE_ENTRIES {
+            if level == 1 && phys_start.is_some() {
+                let count = core::cmp::min(num_pages - mapped, PAGE_TABLE_ENTRIES - index);
+                self.entries[0].map_user_existing_frames(index, count, phys_start.unwrap() + mapped * PAGE_SIZE);
+
+                mapped += count;
+                addr += (count * PAGE_SIZE) as u64;
+                index += count;
+                continue;
+            }
+
             let entry = &mut self.entries[index];
 
             if level == 1 {
@@ -187,7 +211,8 @@ impl PageTable {
                 }
 
                 let table = unsafe { entry.addr().as_mut_ptr::<PageTable>().as_mut().unwrap() };
-                let count = table.map(addr, num_pages - mapped, level - 1, kernel, device);
+                let next_phys_start = phys_start.map(|start| start + mapped * PAGE_SIZE);
+                let count = table.map(addr, num_pages - mapped, level - 1, kernel, device, next_phys_start);
 
                 mapped += count;
                 addr += (count * PAGE_SIZE) as u64;
@@ -230,7 +255,7 @@ pub fn create_kernel_mapping() -> &'static mut PageTable {
     let num_pages = (max_phys_addr.raw() as usize + PAGE_SIZE - 1) / PAGE_SIZE;
 
     let pml4 = PageTable::new().expect("Failed to allocate frame for PML4!");
-    pml4.map(0, num_pages, 4, true, false);
+    pml4.map(0, num_pages, 4, true, false, None);
 
     pml4
 }
@@ -250,7 +275,7 @@ pub unsafe fn map_framebuffer(pml4_table: &mut PageTable) {
     let framebuffer = framebuffer().lock();
     let num_pages = (framebuffer.size_in_bytes() + PAGE_SIZE - 1) / PAGE_SIZE;
 
-    pml4_table.map(framebuffer.address(), num_pages, 4, true, true);
+    pml4_table.map(framebuffer.address(), num_pages, 4, true, true, None);
 }
 
 /// Create a mapping for the user stack in the given virtual address space.
@@ -260,7 +285,7 @@ pub unsafe fn map_user_stack(pml4_table: &mut PageTable) -> Vec<u64, NoOpAllocat
     let stack_size = STACK_SIZE / size_of::<u64>();
     let num_pages = STACK_SIZE.div_ceil(PAGE_SIZE);
 
-    pml4_table.map(USER_STACK_VIRT_START as u64, num_pages, 4, false, false);
+    pml4_table.map(USER_STACK_VIRT_START as u64, num_pages, 4, false, false, None);
 
     unsafe {
         Vec::<u64, NoOpAllocator>::from_raw_parts_in(
@@ -270,6 +295,17 @@ pub unsafe fn map_user_stack(pml4_table: &mut PageTable) -> Vec<u64, NoOpAllocat
             NoOpAllocator::new()
         )
     }
+}
+
+
+/// Create a mapping for application code/data in the given virtual address space.
+/// The application is mapped to the address USER_CODE_VIRT_START.
+/// It must already be loaded into the physical memory, given by `app_data_start` and `app_data_len`.
+pub unsafe fn map_user_app(pml4_table: &mut PageTable, app_data_start: PhysAddr, app_data_len: usize) {
+    let app_pages = app_data_len.div_ceil(PAGE_SIZE);
+    log::debug!("Mapping user app ({} pages) into address space [PML4 = 0x{:x}]", app_pages, pml4_table.as_phys_addr().raw());
+
+    pml4_table.map(USER_CODE_VIRT_START as u64, app_pages, 4, false, false, Some(app_data_start));
 }
 
 

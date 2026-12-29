@@ -17,6 +17,7 @@ use core::sync::atomic::AtomicUsize;
 use crate::allocator::noop::NoOpAllocator;
 use crate::consts::STACK_SIZE;
 use crate::device::cpu;
+use crate::paging::frames::PhysAddr;
 use crate::paging::pages::{self, PageTable, write_cr3};
 use crate::thread::scheduler::scheduler;
 use usrlib::user_api::usr_thread_exit;
@@ -166,6 +167,27 @@ impl Thread {
         thread.is_kernel_thread = false;
 
         let (pml4_table, user_stack) = pages::create_user_mapping();
+        thread.pml4_table = pml4_table;
+        thread.user_stack = Some(user_stack);
+
+        thread
+    }
+
+    /// Get the ID of the process that owns this thread.
+    pub fn process_id(&self) -> usize {
+        todo!("returning pid");
+        0
+    }
+
+    /// Create a new user thread with the given entry function and mapping the frames for `app_image`
+    pub fn new_app_thread(entry: fn(), app_image: (PhysAddr,usize)) -> Box<Thread> {
+        let mut thread = Self::new_kernel_thread(entry);
+        thread.is_kernel_thread = false;
+
+        let (pml4_table, user_stack) = pages::create_user_mapping();
+        unsafe {
+            pages::map_user_app(pml4_table, app_image.0, app_image.1);
+        }
         thread.pml4_table = pml4_table;
         thread.user_stack = Some(user_stack);
 

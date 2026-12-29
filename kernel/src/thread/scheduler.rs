@@ -10,10 +10,13 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt::Display;
-use core::{fmt, ptr};
+use core::fmt;
 use log::debug;
 // use crate::allocator;
+use crate::consts::{PAGE_SIZE, USER_CODE_VIRT_START};
+use crate::filesystem::tarfs::filesystem;
 use crate::library::queue::LinkedQueue;
+use crate::paging::frames::{PhysAddr, FRAME_ALLOCATOR};
 use crate::thread::idle_thread::idle_thread;
 use crate::thread::thread::Thread;
 use usrlib::once::Once;
@@ -73,8 +76,58 @@ impl Scheduler {
     /// Get the ID of the currently active thread.
     pub fn get_active_tid(&self) -> usize {
         let state = self.state.lock();
-
         state.active_thread.as_ref().unwrap().id()
+    }
+
+    /// Create a new process that runs the given application.
+    pub fn spawn_process(&self, app_path: &str) -> Option<usize> {
+        // Try to read the app image from the filesystem using `read_app_image`
+        let app_image = Self::read_app_image(app_path)?;
+
+        // Set the entry function to `USER_CODE_VIRT_START`
+        let entry = unsafe { core::mem::transmute(USER_CODE_VIRT_START as *const u8) };
+
+        // Create a new user thread that runs the application using `new_app_thread`
+        let thread = Thread::new_app_thread(entry, app_image);
+        let tid = thread.id();
+
+        self.ready(thread);
+        Some(tid)
+    }
+
+
+    /// Read the application at the given path from the filesystem.
+    /// The application is loaded into physical memory, and the address and size in bytes are returned.
+    /// Memory is allocated using the physical page frame allocator and must be freed manually by the caller.
+    pub fn read_app_image(path: &str) -> Option<(PhysAddr, usize)> {
+        let fs = filesystem();
+        let handle = fs.open(path).ok()?;
+        let size = fs.size(handle).ok()?;
+
+        if size == 0 {
+            let _ = fs.close(handle);
+            return None;
+        }
+
+        let num_frames = size.div_ceil(PAGE_SIZE);
+        let start_addr = unsafe { FRAME_ALLOCATOR.lock().alloc_block(num_frames) };
+
+        let Some(start_addr) = start_addr else {
+            let _ = fs.close(handle);
+            return None;
+        };
+
+        // Physical memory is identity mapped, so we can write directly to the allocated frames.
+        let buffer = unsafe { core::slice::from_raw_parts_mut(start_addr.as_mut_ptr::<u8>(), size) };
+        let read_result = fs.read(handle, buffer);
+        let _ = fs.close(handle);
+
+        if read_result.ok() != Some(size) {
+            unsafe { FRAME_ALLOCATOR.lock().free_block(start_addr, num_frames) };
+            return None;
+        }
+
+        Some((start_addr, size))
     }
 
     pub fn thread_stats(&self) -> (usize, usize, usize) {
