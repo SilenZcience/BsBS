@@ -129,13 +129,18 @@ mod fast_syscall_const {
     /// On syscall, CS is loaded with this selector and SS with selector + 8 (kernel data).
     pub const KERNEL_CODE_SELECTOR: u64 = 4 * 8;
     /// Base selector for the user code/data segments (written to STAR[48:63]).
-    /// On sysret, SS is loaded with selector + 8 (user data) and CS with selector + 16 (user code).
-    pub const USER_SEGMENTS_BASE_SELECTOR: u64 = 1 * 8;
+    /// On sysret, SS is loaded with selector + 8 (user data, 0x13 = 19) and CS with
+    /// selector + 16 (user code, 0x1B = 27).
+    /// INtel CPUs force RPL 3 by doing (base + 8) | 3  for SS,
+    /// however AMD CPUs simpyl do (base + 8) which means we need to force RPL 3 by using 0x0B instead of 0x08.
+    /// ==> both CPUs get to the same result: SS = 0x13, CS = 0x1B
+    /// weird ass issue: https://github.com/apache/nuttx/pull/21489
+    pub const USER_SEGMENTS_BASE_SELECTOR: u64 = (1 * 8) | 3; // 0x0B = 11
 
-    /// RFLAGS bits to clear during a syscall: IOPL, NT, RF, VM, VIF, VIP.
-    /// The interrupts flag is not masked, so the syscall handler runs with interrupts enabled
-    /// (the same behavior as the interrupt-based syscall via trap gate).
-    pub const FMASK: u64 = (0b11 << 12) | (1 << 14) | (1 << 16) | (1 << 17) | (1 << 19) | (1 << 20);
+    /// RFLAGS bits to clear during a syscall: TF, IF, DF, IOPL, NT, RF, VM, AC, VIF, VIP.
+    /// (just mask everything remotely relevant cause i dont know what i am doing))
+    /// https://en.wikipedia.org/wiki/FLAGS_register
+    pub const FMASK: u64 = (1 << 8) | (1 << 9) | (1 << 10) | (0b11 << 12) | (1 << 14) | (1 << 16) | (1 << 17) | (1 << 18) | (1 << 19) | (1 << 20);
 }
 
 pub fn init_fast_syscalls() {
@@ -161,13 +166,15 @@ pub fn init_fast_syscalls() {
 /// All registers (except rax) are saved and restored.
 /// The syscall function's return value is passed back in rax.
 ///
-/// Since 'syscall' does not switch stacks (unlike 'int'), everything happens on the *user* stack.
+/// Since 'syscall' does not switch stacks (unlike 'int'), the handler switches to the
+/// current threads kernel stack (TSS.rsp0) before pushing the register frame.
 /// On syscall, RCX contains the return address in user mode and R11 contains the user RFLAGS.
 #[unsafe(naked)]
 pub extern "C" fn _fast_dispatch_syscall() {
     naked_asm!(
         // rcx = user return address, r11 = user RFLAGS
         "mov r10, rsp", // save user stack pointer (the handler runs on the user stack!)
+        "mov rsp, [rip + tss_rsp0]", // switch to current threads kernel stack
         "and rsp, -16", // align the stack for the SysV ABI call below
 
         // Save the user stack pointer (restored with 'pop rsp' before sysret)
@@ -194,10 +201,16 @@ pub extern "C" fn _fast_dispatch_syscall() {
         // Move it to rcx, where the SysV ABI expects the fourth parameter.
         "mov rcx, r9",
 
+        // reenable interrupts now that we are on the kernel stack
+        "sti",
+
         // Call syscall handler (or syscall_abort for an invalid syscall number)
         "cmp rax, {NUM_SYSCALLS}",
         "jae syscall_abort",
         "call [{SYSCALL_TABLE} + rax * 8]",
+
+        // keep interrupts disabled while switching to the user stack
+        "cli",
 
         // Restore all registers (except rax)
         "pop rbp",

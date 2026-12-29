@@ -11,6 +11,7 @@
 ; Export symbols
 [GLOBAL load_gdt]
 [GLOBAL tss_set_rsp0]
+[GLOBAL tss_rsp0]
 
 ; Kernel constants
 STACK_SIZE equ 0x10000
@@ -223,7 +224,9 @@ gdt:
     ; Base 24:31, Granulatiry(0:Bytes/1:Pages), D/BprotectedMode(0:16/1:32), LongMode, AVL, Limit 16:19
 
     ; On 'syscall', the CPU loads CS with the selector in STAR[32:47] and SS with STAR[32:47] + 8
-    ; On 'sysret' , the CPU loads SS with (STAR[48:63] + 8) | 3 and CS with (STAR[48:63] + 16) | 3
+    ; On 'sysret' , the CPU loads SS with STAR[48:63] + 8 and CS with STAR[48:63] + 16.
+    ; Intel forces RPL=3 on those selectors (by using '| 3')but AMD does not,
+    ; so STAR[48:63] must already carry RPL=3 (0x0b) to get SS=0x13 and CS=0x1B on both architectures
     ;
     ; The required layout for fast system calls:
     ; 0x00: Null-Descriptor
@@ -284,8 +287,12 @@ gdt_descriptor:
     dw 8 * 8 - 1    ; GDT has 7 entries of 8 bytes each (tss has double size!); Limit = size - 1
     dq gdt          ; Address of the GDT
 
+; https://wiki.osdev.org/Task_State_Segment
 tss:
-    times 102 db 0 ; Set all TSS fields to 0
+    times 4 db 0 ; Reserved
+tss_rsp0:
+    dq 0 ; RSP0 (offset 4, required by the CPU)
+    times 90 db 0 ; Set remaining TSS fields to 0
     dw 0x68 ; I/O-bitmap offset (no IO bitmap, so set to size of TSS 0x68 = 104)
 
 [SECTION .bss]
