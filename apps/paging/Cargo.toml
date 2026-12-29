@@ -1,0 +1,11 @@
+[package]
+edition = "2024"
+name = "paging"
+version = "0.1.0"
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/paging.rs"
+
+[dependencies]
+usrlib = { path = "../../usrlib" }

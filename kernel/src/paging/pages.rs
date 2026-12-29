@@ -200,6 +200,22 @@ impl PageTable {
 
         mapped
     }
+
+    /// check if a virtual address is already mapped in this page table
+    fn is_mapped(&self, virt_addr: u64) -> bool {
+        let mut table = self;
+        for level in (2..=4).rev() {
+            let index = ((virt_addr >> (12 + 9 * (level - 1))) & 0x1ff) as usize;
+            let entry = &table.entries[index];
+            if !entry.flags().contains(PageFlags::PRESENT) {
+                return false;
+            }
+            table = unsafe { entry.addr().as_ptr::<PageTable>().as_ref().unwrap() };
+        }
+
+        let index = ((virt_addr >> 12) & 0x1ff) as usize;
+        table.entries[index].flags().contains(PageFlags::PRESENT)
+    }
 }
 
 /// Read the CR3 register and return a reference to the currently active page map level 4 (PML4).
@@ -246,17 +262,23 @@ pub unsafe fn map_framebuffer(pml4_table: &mut PageTable) {
 }
 
 /// Create a mapping for the user stack in the given virtual address space.
-/// The stack is mapped to the address range [USER_STACK_VIRT_START, USER_STACK_VIRT_END).
+/// The first stack starts at USER_STACK_VIRT_START; further threads in the same
+/// address space get the next free stack slot, so each thread has its own stack.
 /// Physical page frames for the stack are automatically allocated.
 pub unsafe fn map_user_stack(pml4_table: &mut PageTable) -> Vec<u64, NoOpAllocator> {
     let stack_size = STACK_SIZE / size_of::<u64>();
     let num_pages = STACK_SIZE.div_ceil(PAGE_SIZE);
 
-    pml4_table.map(USER_STACK_VIRT_START as u64, num_pages, 4, false, false, None);
+    let mut stack_start = USER_STACK_VIRT_START as u64;
+    while (0..num_pages).any(|i| pml4_table.is_mapped(stack_start + (i * PAGE_SIZE) as u64)) {
+        stack_start += STACK_SIZE as u64;
+    }
+
+    pml4_table.map(stack_start, num_pages, 4, false, false, None);
 
     unsafe {
         Vec::<u64, NoOpAllocator>::from_raw_parts_in(
-            USER_STACK_VIRT_START as *mut u64,
+            stack_start as *mut u64,
             stack_size,
             stack_size,
             NoOpAllocator::new()

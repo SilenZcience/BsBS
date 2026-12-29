@@ -10,7 +10,11 @@ use alloc::string::String;
 pub fn print_prompt() {
     print_colored!("kernel@HeineOS:-$ ", PROMPT_COLOR);
 }
-
+/// TODO: move to user space for lesson 14
+/// TODO: make demo submenu cause 'help' is getting long and messy (e.g. call 'demo paging' instead of 'paging')
+/// TODO: add a 'demo' command that lists all demos and their descriptions
+/// TODO: make multiple shell tabs to switch between (lesso 14)
+/// TODO: maybe add arguments to applications (lesson 14)
 pub fn run_shell() -> ! {
     commands::register_all();
     aliases::load_aliases();
