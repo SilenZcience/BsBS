@@ -20,7 +20,6 @@ use crate::device::cpu;
 use crate::paging::frames::PhysAddr;
 use crate::paging::pages::{self, PageTable, write_cr3};
 use crate::thread::scheduler::scheduler;
-use usrlib::user_api::usr_thread_exit;
 
 static THREAD_ID_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -114,8 +113,7 @@ unsafe extern "C" fn thread_switch(current_stack_ptr: *mut usize, next_stack: us
 unsafe extern "C" fn thread_user_start(stack_ptr: usize) {
     naked_asm!(
         "mov rsp, rdi", // Switch stack
-        "pop rdi", // frame[0] -> RDI, RSP now = &frame[1]
-        "iretq" // Return to user mode
+        "iretq" // Return to user mode (pops RIP, CS, RFLAGS, RSP, SS from frame)
     )
 }
 
@@ -197,7 +195,7 @@ impl Thread {
     /// Switch this thread from Ring 0 to Ring 3.
     /// For this, the kernel stack is prepared in a way that an 'iretq' instruction
     /// switches to user mode (Ring 3) and the user stack is used. If this function works correctly,
-    /// the thread continues in user mode in the function 'kickoff_user_thread'.
+    /// the thread continues in user mode directly at its entry function ('self.entry').
     fn switch_to_usermode(&mut self) {
         // segment offset + RPL
         const USER_CODE_SELECTOR: u64 = 3 * 8 + 3; // 0x1b
@@ -214,13 +212,12 @@ impl Thread {
         let user_stack_ptr = (top_of_user_stack & !0xf) - 8;
 
         unsafe {
-            frame.add(0).write(ptr::from_mut(self) as u64);
             // interrupt frame with no error code
-            frame.add(1).write((Thread::kickoff_user_thread as *const()) as u64); // RIP
-            frame.add(2).write(USER_CODE_SELECTOR);                               // CS
-            frame.add(3).write(USER_RFLAGS);                                      // RFLAGS
-            frame.add(4).write(user_stack_ptr as u64);                            // RSP (user stack)
-            frame.add(5).write(USER_DATA_SELECTOR);                               // SS
+            frame.add(0).write((self.entry as *const ()) as u64); // RIP (entry)
+            frame.add(1).write(USER_CODE_SELECTOR);               // CS
+            frame.add(2).write(USER_RFLAGS);                      // RFLAGS
+            frame.add(3).write(user_stack_ptr as u64);            // RSP (user stack)
+            frame.add(4).write(USER_DATA_SELECTOR);               // SS
 
             thread_user_start(frame as usize);
         }
@@ -315,12 +312,6 @@ impl Thread {
         }
 
         scheduler().exit();
-    }
-
-    /// Called indirectly by using the prepared stack in 'switch_to_usermode'.
-    fn kickoff_user_thread(&self) {
-        ((*self).entry)();
-        usr_thread_exit();
     }
 
     /// Get a pointer to the top of the given stack.
