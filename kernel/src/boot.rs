@@ -193,7 +193,7 @@ pub extern "C" fn main(multiboot_magic: u32, multiboot: &multiboot::BootInfo) ->
 }
 
 /// Entry function of the shell thread.
-fn shell_main() {
+fn shell_main() -> ! {
     shell::run_shell();
 }
 

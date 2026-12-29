@@ -76,6 +76,8 @@ args = [
     "-vga", "std",
     "-rtc", "base=localtime",
     "-serial", "stdio",
+    "-serial", "none",
+    "-serial", "file:gameboy.sav",
 
     # Hard disk drive configuration
     "-drive", "driver=raw,if=none,id=boot,file.filename=${WSL_IMAGE}",
@@ -106,6 +108,8 @@ args = [
     "-vga", "std",
     "-rtc", "base=localtime",
     "-serial", "stdio",
+    "-serial", "none",
+    "-serial", "file:gameboy.sav",
 
     # Hardware acceleration (KVM on Linux, HVF on macOS)
     "-accel", "${QEMU_ACCEL}",
@@ -148,6 +152,7 @@ args = [ "image", "--target", "${IMAGE}", "--", "-config", "towboot.toml"]
 dependencies = [ "link-members", "initrd", "towbootctl",  ]
 condition = { files_modified = { input = [
     "${BOOTLOADER_DIRECTORY}/kernel.elf",
+    "${BOOTLOADER_DIRECTORY}/initrd.tar",
     "${BOOTLOADER_DIRECTORY}/towboot.toml"
 ], output = [
     "${IMAGE}"
@@ -191,13 +196,14 @@ condition = { files_modified = { input = [
 [tasks.clean]
 dependencies = [ "clean-workspace", "clean-members" ]
 
-# Manually cleanup specific generated files in the workspace, that are not removed by "cargo clean".
+# Manually clean up specific generated files in the workspace that are not removed by "cargo clean".
 [tasks.clean-workspace]
 command = "rm"
 args = [ "-rf",
     "${CARGO_MAKE_WORKSPACE_WORKING_DIRECTORY}/HeineOS.img",
     "RELEASEX64_OVMF.fd",
-    "towbootctl"
+    "towbootctl",
+    "gameboy.sav"
 ]
 
 # Clean up generated files in all workspace members.
