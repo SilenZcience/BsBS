@@ -93,8 +93,10 @@ pub fn add_process(process: Process) {
 }
 
 /// Remove a process from the list of active processes.
+/// Also closes all file handles belonging to the process.
 /// The removed proces is returned.
 pub fn remove_process(process_id: usize) -> Option<Process> {
+    crate::filesystem::tarfs::filesystem().remove_process(process_id);
     PROCESSES.lock().remove(&process_id)
 }
 

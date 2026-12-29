@@ -9,10 +9,10 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp::min;
-use core::sync::atomic::{AtomicUsize, Ordering};
 use tar_no_std::{ArchiveEntry, TarArchiveRef};
 use usrlib::once::Once;
 use usrlib::spinlock::Spinlock;
+use crate::thread::scheduler::scheduler;
 
 /// Global TarFs filesystem instance.
 /// This instance is initialized once during kernel startup with a tar archive reference.
@@ -38,9 +38,12 @@ pub fn filesystem() -> &'static TarFs {
 /// A simple read-only filesystem that provides access to files stored in a tar archive.
 /// It allows opening files by path, reading data, seeking within files, and getting file sizes.
 pub struct TarFs {
+    /// The tar archive reference used to read files from.
     archive: TarArchiveRef<'static>,
-    open_handles: Spinlock<BTreeMap<FileHandle, OpenFile>>,
-    next_handle: AtomicUsize,
+    /// Maps of open file handles for each process.
+    open_handles: Spinlock<BTreeMap<usize, BTreeMap<FileHandle, OpenFile>>>,
+    /// The map of next available file handle IDs for each process.
+    next_handles: Spinlock<BTreeMap<usize, usize>>,
 }
 
 #[derive(Copy, Clone, PartialOrd, PartialEq, Ord, Eq, Debug)]
@@ -86,14 +89,33 @@ impl TarFs {
         TarFs {
             archive,
             open_handles: Spinlock::new(BTreeMap::new()),
-            next_handle:
-            AtomicUsize::new(0)
+            next_handles: Spinlock::new(BTreeMap::new()),
         }
     }
 
-    /// Generate the next unique file handle ID.
+    /// Generate the next unique file handle ID for the current process.
+    /// This function is called internally when a new file handle is created.
     fn next_handle_id(&self) -> usize {
-        self.next_handle.fetch_add(1, Ordering::SeqCst)
+        let pid = scheduler().get_active_pid();
+        let mut handles = self.next_handles.lock();
+
+        match handles.get(&pid) {
+            Some(&handle) => {
+                handles.insert(pid, handle + 1);
+                handle
+            }
+            None => {
+                handles.insert(pid, 1);
+                0
+            }
+        }
+    }
+
+    /// Remove the process from the map of open handles and next available handle IDs.
+    /// This should be called when the process is terminated to free up resources.
+    pub fn remove_process(&self, pid: usize) {
+        self.open_handles.lock().remove(&pid);
+        self.next_handles.lock().remove(&pid);
     }
 
     /// Open a file by its path in the TarFs filesystem.
@@ -110,9 +132,11 @@ impl TarFs {
             if let Ok(name) = entry.filename().as_str() {
                 let stripped = name.strip_prefix("./").unwrap_or(name);
                 if stripped == path {
+                    let pid = scheduler().get_active_pid();
                     let handle = FileHandle(self.next_handle_id());
                     let open_file = OpenFile { data: entry, position: 0 };
-                    self.open_handles.lock().insert(handle, open_file);
+                    let mut open_handles = self.open_handles.lock();
+                    open_handles.entry(pid).or_insert_with(BTreeMap::new).insert(handle, open_file);
                     return Ok(handle);
                 }
             }
@@ -128,7 +152,9 @@ impl TarFs {
     /// If the file is already at the end at the start of the read operation, an `FsError::EndOfFile` error is returned.
     /// If the provided file handle is invalid, an `FsError::InvalidHandle` error is returned.
     pub fn read(&self, handle: FileHandle, buffer: &mut [u8]) -> Result<usize, FsError> {
-        let mut handles = self.open_handles.lock();
+        let pid = scheduler().get_active_pid();
+        let mut open_handles = self.open_handles.lock();
+        let handles = open_handles.entry(pid).or_insert_with(BTreeMap::new);
         let open_file = handles.get_mut(&handle).ok_or(FsError::InvalidHandle)?;
 
         let file_data = open_file.data.data();
@@ -153,7 +179,9 @@ impl TarFs {
     /// The function returns the new position within the file after seeking.
     /// If the provided file handle is invalid, an `FsError::InvalidHandle` error is returned.
     pub fn seek(&self, handle: FileHandle, offset: isize, mode: SeekMode) -> Result<usize, FsError> {
-        let mut handles = self.open_handles.lock();
+        let pid = scheduler().get_active_pid();
+        let mut open_handles = self.open_handles.lock();
+        let handles = open_handles.entry(pid).or_insert_with(BTreeMap::new);
         let open_file = handles.get_mut(&handle).ok_or(FsError::InvalidHandle)?;
 
         let file_size = open_file.data.data().len();
@@ -173,7 +201,9 @@ impl TarFs {
     /// Get the size of an opened file in bytes.
     /// If the provided file handle is invalid, an `FsError::InvalidHandle` error is returned.
     pub fn size(&self, handle: FileHandle) -> Result<usize, FsError> {
-        let handles = self.open_handles.lock();
+        let pid = scheduler().get_active_pid();
+        let mut open_handles = self.open_handles.lock();
+        let handles = open_handles.entry(pid).or_insert_with(BTreeMap::new);
         let open_file = handles.get(&handle).ok_or(FsError::InvalidHandle)?;
         Ok(open_file.data.data().len())
     }
@@ -181,7 +211,9 @@ impl TarFs {
     /// Close an opened file and invalidate its handle.
     /// If the provided file handle is invalid, an `FsError::InvalidHandle` error is returned.
     pub fn close(&self, handle: FileHandle) -> Result<(), FsError> {
-        self.open_handles.lock().remove(&handle).ok_or(FsError::InvalidHandle)?;
+        let pid = scheduler().get_active_pid();
+        let mut open_handles = self.open_handles.lock();
+        open_handles.entry(pid).or_insert_with(BTreeMap::new).remove(&handle).ok_or(FsError::InvalidHandle)?;
         Ok(())
     }
 
