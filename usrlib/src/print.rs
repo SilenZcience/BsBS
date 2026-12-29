@@ -1,7 +1,7 @@
 use core::fmt;
 use core::fmt::Write;
 use crate::spinlock::Spinlock;
-use crate::user_api::usr_print;
+use crate::user_api::_fast_usr_print;
 
 pub struct Writer;
 
@@ -9,7 +9,7 @@ static WRITER: Spinlock<Writer> = Spinlock::new(Writer);
 
 impl Write for Writer {
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        usr_print(s);
+        _fast_usr_print(s);
         Ok(())
     }
 }
