@@ -25,6 +25,7 @@ pub enum SyscallFunction {
     GetSystemTime,
     Print,
     GetKeyEvent,
+    ProcessGetId,
     NumSyscalls // Last entry to count number of syscalls
 }
 
@@ -79,6 +80,15 @@ pub fn usr_thread_get_id() -> u64 {
 
 pub fn _fast_usr_thread_get_id() -> u64 {
     unsafe { _fast_syscall0(SyscallFunction::ThreadGetId) }
+}
+
+/// get the ID of the current process
+pub fn usr_process_get_id() -> u64 {
+    unsafe { syscall0(SyscallFunction::ProcessGetId) }
+}
+
+pub fn _fast_usr_process_get_id() -> u64 {
+    unsafe { _fast_syscall0(SyscallFunction::ProcessGetId) }
 }
 
 /// get the system time

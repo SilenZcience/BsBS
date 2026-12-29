@@ -13,6 +13,7 @@
 use core::arch::naked_asm;
 use crate::syscall::functions::hello::sys_hello_world;
 use crate::syscall::functions::io::{sys_print, sys_get_key_event};
+use crate::syscall::functions::process::sys_process_get_id;
 use crate::syscall::functions::system::sys_get_system_time;
 use crate::syscall::functions::thread::{sys_thread_exit, sys_thread_get_id, sys_thread_wait, sys_thread_yield};
 use usrlib::user_api::SyscallFunction;
@@ -39,6 +40,7 @@ impl SyscallFunctionTable {
                 sys_get_system_time as *const u64,
                 sys_print as *const u64,
                 sys_get_key_event as *const u64,
+                sys_process_get_id as *const u64,
             ],
         }
     }

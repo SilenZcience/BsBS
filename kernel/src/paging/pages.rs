@@ -18,29 +18,6 @@ use crate::device::terminal::framebuffer;
 use crate::interrupt::isr::ISR;
 use crate::interrupt::dispatcher::{IntVectors, InterruptVector};
 use crate::paging::frames::{PhysAddr, FRAME_ALLOCATOR};
-use usrlib::once::Once;
-
-
-/// Global reference to kernel page tables.
-/// These are initialized once during boot and remain valid as long as the operating system runs.
-static KERNEL_PAGE_TABLES: Once<&'static mut PageTable> = Once::new();
-
-/// Get a reference to the kernel page tables.
-/// During the first call to this function, the pages tables are created and initialized.
-/// CAUTION: This means, that this function should only be called
-///          after the page frame allocator has been initialized.
-pub fn kernel_page_tables() -> &'static mut PageTable {
-    KERNEL_PAGE_TABLES.init(|| {
-        create_kernel_mapping()
-    });
-
-    // This is somewhat tricky:
-    // The `Once` stores a mutable reference to the page tables and hands out a const reference to this mutable reference.
-    // We need to convert the const reference to a mutable one, by calling `get_mut()`.
-    unsafe {
-        KERNEL_PAGE_TABLES.get_mut().unwrap()
-    }
-}
 
 /// Number of entries in a page table.
 const PAGE_TABLE_ENTRIES: usize = 512;
@@ -258,16 +235,6 @@ pub fn create_kernel_mapping() -> &'static mut PageTable {
     pml4.map(0, num_pages, 4, true, false, None);
 
     pml4
-}
-
-/// Map kernel mapping, framebuffer, user stack.
-pub fn create_user_mapping() -> (&'static mut PageTable, Vec<u64, NoOpAllocator>) {
-    let pml4 = create_kernel_mapping();
-    unsafe {
-        map_framebuffer(pml4);
-        let user_stack = map_user_stack(pml4);
-        (pml4, user_stack)
-    }
 }
 
 /// Create an identity (1:1) mapping for the framebuffer in the given virtual address space.

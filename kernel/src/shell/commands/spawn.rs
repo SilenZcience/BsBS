@@ -10,8 +10,8 @@ fn run(args: &[String]) {
     let path = args.first().map(String::as_str).unwrap_or("/apps/hello");
 
     match scheduler().spawn_process(path) {
-        Some(tid) => {
-            println!("Spawned '{}' as thread T{}.", path, tid);
+        Some(pid) => {
+            println!("Spawned '{}' with PID {}.", path, pid);
             scheduler().yield_cpu();
         }
         None => {

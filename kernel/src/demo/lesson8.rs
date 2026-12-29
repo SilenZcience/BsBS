@@ -18,8 +18,8 @@ pub fn user_thread_demo() {
     NEXT_ROW.store(1, Ordering::SeqCst);
 
     let k1 = Thread::new_kernel_thread(kernel_thread);
-    let u1 = Thread::new_user_thread(user_thread);
-    let u2 = Thread::new_user_thread(user_thread);
+    let u1 = Thread::new_user_thread(user_thread, crate::process::process::kernel_process_id());
+    let u2 = Thread::new_user_thread(user_thread, crate::process::process::kernel_process_id());
 
     let scheduler = scheduler();
     scheduler.ready(k1);

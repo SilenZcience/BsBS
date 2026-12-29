@@ -130,17 +130,19 @@ pub extern "C" fn main(multiboot_magic: u32, multiboot: &multiboot::BootInfo) ->
     adjust_max_physical_address(&memory_map);
     sysinfo::set_memory_map(memory_map);
 
-    let pml4 = pages::kernel_page_tables();
-    unsafe {
-        pages::map_framebuffer(pml4);
-        pages::write_cr3(pml4);
-    }
-
     info!("Initializing heap allocator");
     let heap_start = unsafe {
         FRAME_ALLOCATOR.lock().alloc_block(HEAP_SIZE / PAGE_SIZE).unwrap()
     };
     allocator::global::init_allocator(heap_start.raw() as usize, HEAP_SIZE);
+
+    let pid = process::process::kernel_process_id();
+    let pml4 = unsafe {
+        process::process::get_address_space(pid).expect("Kernel process not found")
+    };
+    unsafe {
+        pages::write_cr3(pml4);
+    }
 
     if let Some(name_tag) = multiboot.find_tag::<multiboot::BootLoaderNameTag>(multiboot::TagType::BootLoaderName) {
         sysinfo::set_bootloader_name(name_tag.as_str());

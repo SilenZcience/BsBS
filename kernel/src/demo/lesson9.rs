@@ -23,7 +23,7 @@ pub static DEMO_RUNNING: AtomicBool = AtomicBool::new(false);
 pub fn syscall_demo() {
     DEMO_RUNNING.store(true, Ordering::SeqCst);
 
-    let thread = Thread::new_user_thread(syscall_test_thread);
+    let thread = Thread::new_user_thread(syscall_test_thread, crate::process::process::kernel_process_id());
     let scheduler = scheduler();
 
     scheduler.ready(thread);

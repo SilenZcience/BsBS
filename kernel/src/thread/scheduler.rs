@@ -17,6 +17,8 @@ use crate::consts::{PAGE_SIZE, USER_CODE_VIRT_START};
 use crate::filesystem::tarfs::filesystem;
 use crate::library::queue::LinkedQueue;
 use crate::paging::frames::{PhysAddr, FRAME_ALLOCATOR};
+use crate::paging::pages;
+use crate::process::process::{self, Process};
 use crate::thread::idle_thread::idle_thread;
 use crate::thread::thread::Thread;
 use usrlib::once::Once;
@@ -79,20 +81,33 @@ impl Scheduler {
         state.active_thread.as_ref().unwrap().id()
     }
 
-    /// Create a new process that runs the given application.
+    /// Get the process ID of the currently active process.
+    pub fn get_active_pid(&self) -> usize {
+        let state = self.state.lock();
+        state.active_thread.as_ref().unwrap().process_id()
+    }
+
+    /// Create a new process that runs the given application. Returns its PID.
     pub fn spawn_process(&self, app_path: &str) -> Option<usize> {
         // Try to read the app image from the filesystem using `read_app_image`
-        let app_image = Self::read_app_image(app_path)?;
+        let (app_data_start, app_data_len) = Self::read_app_image(app_path)?;
+
+        let process = Process::new(app_path);
+        let pid = process.id();
+        let address_space = unsafe { process.address_space() };
+
+        unsafe { pages::map_user_app(address_space, app_data_start, app_data_len) };
+
+        process::add_process(process);
 
         // Set the entry function to `USER_CODE_VIRT_START`
         let entry = unsafe { core::mem::transmute(USER_CODE_VIRT_START as *const u8) };
 
-        // Create a new user thread that runs the application using `new_app_thread`
-        let thread = Thread::new_app_thread(entry, app_image);
-        let tid = thread.id();
+        // Create a new user thread that runs the application in the new process
+        let thread = Thread::new_user_thread(entry, pid);
 
         self.ready(thread);
-        Some(tid)
+        Some(pid)
     }
 
 
@@ -236,11 +251,24 @@ impl Scheduler {
     }
 
     pub fn cleanup_terminated_threads(&self) {
-        let mut state = self.state.lock();
+        loop {
+            // Release the scheduler lock before removing the process and dropping
+            // the thread, so we do not acquire the process list lock while holding it.
+            let thread = {
+                let mut state = self.state.lock();
+                state.terminated_threads.dequeue()
+            };
 
-        while let Some(thread) = state.terminated_threads.dequeue() {
+            let Some(thread) = thread else {
+                break;
+            };
+
+            let pid = thread.process_id();
+            if pid != process::kernel_process_id() {
+                process::remove_process(pid);
+            }
+
             debug!("Freeing terminated thread ID={}", thread.id());
-            drop(thread);
         }
     }
 

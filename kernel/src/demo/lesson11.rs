@@ -19,7 +19,7 @@ pub fn paging_demo() {
     let scheduler = scheduler();
 
     for _ in 0..NUM_THREADS {
-        let thread = Thread::new_user_thread(thread_entry);
+        let thread = Thread::new_user_thread(thread_entry, crate::process::process::kernel_process_id());
         scheduler.ready(thread);
     }
 }

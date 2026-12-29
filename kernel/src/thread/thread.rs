@@ -17,8 +17,8 @@ use core::sync::atomic::AtomicUsize;
 use crate::allocator::noop::NoOpAllocator;
 use crate::consts::STACK_SIZE;
 use crate::device::cpu;
-use crate::paging::frames::PhysAddr;
 use crate::paging::pages::{self, PageTable, write_cr3};
+use crate::process::process;
 use crate::thread::scheduler::scheduler;
 
 static THREAD_ID_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -124,6 +124,7 @@ unsafe extern "C" fn thread_user_start(stack_ptr: usize) {
 pub struct Thread {
     id: usize,
     is_kernel_thread: bool,
+    process_id: usize,
     pml4_table: &'static PageTable,
     kernel_stack: Vec<u64>, // Memory for the kernel stack
     user_stack: Option<Vec<u64, NoOpAllocator>>, // Memory for the user stack
@@ -141,12 +142,18 @@ impl Thread {
         // Set the stack pointer to the top of the stack
         let stack_ptr = ptr::from_ref(&kernel_stack[kernel_stack.capacity() - 1]) as usize;
 
+        let process_id = process::kernel_process_id();
+        let pml4_table = unsafe {
+            process::get_address_space(process_id).expect("kernel process address space not found")
+        };
+
         // Create a new thread object
         let mut thread = Box::new(
             Thread {
                 id: next_id(),
                 is_kernel_thread: true,
-                pml4_table: pages::kernel_page_tables(),
+                process_id,
+                pml4_table,
                 kernel_stack: kernel_stack,
                 user_stack: None,
                 stack_ptr,
@@ -159,12 +166,17 @@ impl Thread {
         thread
     }
 
-    /// Create a new user thread with the given entry function.
-    pub fn new_user_thread(entry: fn()) -> Box<Thread> {
+    /// Create a new user thread with the given entry function for the process with 'process_id'.
+    pub fn new_user_thread(entry: fn(), process_id: usize) -> Box<Thread> {
         let mut thread = Self::new_kernel_thread(entry);
         thread.is_kernel_thread = false;
+        thread.process_id = process_id;
 
-        let (pml4_table, user_stack) = pages::create_user_mapping();
+        let pml4_table = unsafe {
+            process::get_address_space(process_id).expect("process address space not found")
+        };
+        let user_stack = unsafe { pages::map_user_stack(pml4_table) };
+
         thread.pml4_table = pml4_table;
         thread.user_stack = Some(user_stack);
 
@@ -173,23 +185,7 @@ impl Thread {
 
     /// Get the ID of the process that owns this thread.
     pub fn process_id(&self) -> usize {
-        todo!("returning pid");
-        0
-    }
-
-    /// Create a new user thread with the given entry function and mapping the frames for `app_image`
-    pub fn new_app_thread(entry: fn(), app_image: (PhysAddr,usize)) -> Box<Thread> {
-        let mut thread = Self::new_kernel_thread(entry);
-        thread.is_kernel_thread = false;
-
-        let (pml4_table, user_stack) = pages::create_user_mapping();
-        unsafe {
-            pages::map_user_app(pml4_table, app_image.0, app_image.1);
-        }
-        thread.pml4_table = pml4_table;
-        thread.user_stack = Some(user_stack);
-
-        thread
+        self.process_id
     }
 
     /// Switch this thread from Ring 0 to Ring 3.
@@ -315,10 +311,10 @@ impl Thread {
     }
 
     /// Get a pointer to the top of the given stack.
+    /// Only computes the address without dereferencing it, since 'stack' may point
+    /// to a virtual address that is only mapped in a different address space
     fn get_top_of_stack<A: Allocator>(stack: &Vec<u64, A>) -> *const u64 {
-        unsafe {
-            ptr::from_ref(&stack[stack.len() - 1]).offset(1)
-        }
+        (stack.as_ptr() as usize + stack.len() * size_of::<u64>()) as *const u64
     }
 }
 
